@@ -3,7 +3,8 @@ import { test as base, expect } from "@playwright/test";
 /* A stand-in for the YouTube IFrame API: no network, deterministic
    state changes, and a log of every player call on window.__yt. */
 const FAKE_IFRAME_API = `
-window.__yt = { created: 0, calls: [], players: [], failing: false };
+window.__yt = { created: 0, calls: [], players: [], failing: false, holdReady: false };
+const PLAYER_METHODS = ["playVideo", "pauseVideo", "setVolume", "mute", "unMute", "getVideoData"];
 window.YT = {
     PlayerState: { ENDED: 0, PLAYING: 1, PAUSED: 2 },
     Player: class {
@@ -12,7 +13,13 @@ window.YT = {
             this.iframe = document.getElementById(id);
             window.__yt.created += 1;
             window.__yt.players.push(this);
-            setTimeout(() => events.onReady({ target: this }), 0);
+            if (window.__yt.holdReady) {
+                // Like the real API: control methods only exist once onReady fires.
+                PLAYER_METHODS.forEach(m => { this[m] = undefined; });
+                this.fireReady = () => { PLAYER_METHODS.forEach(m => delete this[m]); events.onReady({ target: this }); };
+            } else {
+                setTimeout(() => events.onReady({ target: this }), 0);
+            }
         }
         emit(state) { this.events.onStateChange({ data: state, target: this }); }
         playVideo() {

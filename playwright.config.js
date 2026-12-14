@@ -7,13 +7,13 @@ export default defineConfig({
     fullyParallel: true,
     reporter: process.env.CI ? "github" : "list",
     use: {
-        baseURL: `http://localhost:${PORT}`,
+        baseURL: `http://127.0.0.1:${PORT}`,
         ...devices["Desktop Chrome"]
     },
     webServer: {
         command: `python3 start_dashboard.py --no-browser`,
         env: { PORT: String(PORT) },
-        url: `http://localhost:${PORT}/index.html`,
+        url: `http://127.0.0.1:${PORT}/index.html`,
         reuseExistingServer: false,
         stdout: "ignore",
         stderr: "ignore"

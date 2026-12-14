@@ -317,8 +317,14 @@ function resumePlayback() {
 
 function togglePlayback() {
     if (isPlaying) {
-        if (player) {
+        if (player && playerReady) {
             player.pauseVideo();
+        } else if (player) {
+            // Not ready yet: player methods don't exist, and the autoplaying
+            // embed would start anyway — tear it down; play rebuilds it.
+            player.destroy();
+            player = null;
+            fallbackPause();
         } else {
             fallbackPause();
         }
