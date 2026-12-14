@@ -17,7 +17,7 @@
                 <div class="eyebrow"><span class="pulse"></span>Live now</div>
                 <h1>Malayalam News</h1>
             </div>
-            <div class="clock" id="clock">--:--</div>
+            <time class="clock" id="clock">--:--</time>
         </header>
 
         <section class="player-card" aria-label="Live player">
@@ -30,14 +30,17 @@
             </div>
         </section>
 
+        <!-- Screen-reader announcements (channel changes, errors). -->
+        <p class="sr-only" id="announcer" role="status" aria-live="polite"></p>
+
         <!-- Play/pause + channel dock. Floats over the page on wide or
              short screens; on phone stages it fills the space under the
              video with the channels and the controls. -->
         <div class="bottom-dock">
             <button class="play-toggle" id="playToggle" type="button" aria-label="Play stream">
-                <svg class="fab-icon fab-icon-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"></path></svg>
-                <svg class="fab-icon fab-icon-pause" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect></svg>
-                <span class="fab-ripple" id="fabRipple"></span>
+                <svg class="fab-icon fab-icon-play" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"></path></svg>
+                <svg class="fab-icon fab-icon-pause" aria-hidden="true" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect></svg>
+                <span class="fab-ripple" id="fabRipple" aria-hidden="true"></span>
             </button>
             <nav class="rail" id="quickRail" aria-label="Channels">
                 <div class="rail-track"></div>
@@ -55,8 +58,8 @@
                     </button>
                 </div>
                 <button class="play-toggle rail-play" id="railPlay" type="button" aria-label="Play stream">
-                    <svg class="fab-icon fab-icon-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"></path></svg>
-                    <svg class="fab-icon fab-icon-pause" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect></svg>
+                    <svg class="fab-icon fab-icon-play" aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"></path></svg>
+                    <svg class="fab-icon fab-icon-pause" aria-hidden="true" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect></svg>
                 </button>
             </nav>
         </div>

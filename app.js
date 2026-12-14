@@ -30,6 +30,9 @@ const volumeBtn = document.getElementById("volumeBtn");
 const volumeDown = document.getElementById("volumeDown");
 const volumeUp = document.getElementById("volumeUp");
 const volumeSlider = document.getElementById("volumeSlider");
+const announcer = document.getElementById("announcer");
+const BASE_TITLE = document.title;
+const IDLE_MS = 3500; // floating dock fades out after this long without input
 
 let activeIndex = loadLastIndex();
 let player = null; // YouTube IFrame API player (null until first play / fallback)
@@ -39,6 +42,7 @@ let consecutiveErrors = 0;
 let volume = 100; // 0–100, as persisted
 let muted = false;
 let volumeBeforeSilence = 100; // restores when unmuting from zero
+let idleTimer = 0;
 
 /* ── YouTube IFrame API loading ──
    Resolves with `window.YT` once ready, or null if the API can't load
@@ -84,7 +88,12 @@ function activeChannel() {
 }
 
 function loadLastIndex() {
-    const saved = localStorage.getItem(STORAGE_KEY);
+    let saved = null;
+    try {
+        saved = localStorage.getItem(STORAGE_KEY);
+    } catch {
+        /* storage blocked (privacy mode, sandboxed iframe) — start at the top */
+    }
     const index = channels.findIndex(channel => channel.channelId === saved);
     return index >= 0 ? index : 0;
 }
@@ -229,6 +238,8 @@ function onPlayerError() {
     if (consecutiveErrors >= channels.length) {
         consecutiveErrors = 0;
         isPlaying = false;
+        poster.classList.remove("hidden");
+        announce("No channel is streaming right now");
         updatePlayState();
         return;
     }
@@ -264,7 +275,8 @@ async function playChannel(index, shouldScroll = true) {
     const channel = activeChannel();
     saveLastIndex();
 
-    renderRail();
+    updateActiveChip(shouldScroll);
+    announce(`Playing ${channel.display}`);
     poster.classList.add("hidden");
 
     const YT = await ytApiPromise;
@@ -289,6 +301,20 @@ async function playChannel(index, shouldScroll = true) {
     }
 }
 
+/* Resume the paused embed in place instead of rebuilding it, so pause
+   really holds the position. A fresh start is only needed when there is
+   no player yet (first play, fallback mode). */
+function resumePlayback() {
+    if (player && playerReady) {
+        player.playVideo();
+        poster.classList.add("hidden");
+        isPlaying = true; // confirmed by onStateChange
+        updatePlayState();
+        return;
+    }
+    playChannel(activeIndex, false);
+}
+
 function togglePlayback() {
     if (isPlaying) {
         if (player) {
@@ -298,7 +324,7 @@ function togglePlayback() {
         }
         isPlaying = false;
     } else {
-        playChannel(activeIndex, false);
+        resumePlayback();
     }
     updatePlayState();
 }
@@ -317,7 +343,7 @@ function renderRail() {
     const track = quickRail.querySelector(".rail-track");
     const scrollLeft = track.scrollLeft;
     track.innerHTML = channels.map((channel, index) => `
-        <button class="chip ${channel.channelId === activeChannel().channelId ? "active" : ""}" type="button" data-index="${index}" data-name="${channel.display}">
+        <button class="chip" type="button" data-index="${index}" data-name="${channel.display}" title="${channel.display}">
             <img class="chip-logo" src="https://unavatar.io/youtube/${channel.handle}" alt="" loading="lazy" referrerpolicy="no-referrer">
             <span class="chip-name">${channel.display}</span>
         </button>
@@ -332,7 +358,57 @@ function renderRail() {
         }, { once: true });
     });
     track.scrollLeft = scrollLeft;
+    updateActiveChip(false);
+}
+
+/* Mark the active channel without rebuilding the list, so a focused chip
+   keeps keyboard/remote focus when it starts playing. */
+function updateActiveChip(reveal = true) {
+    quickRail.querySelectorAll(".chip").forEach((chip, index) => {
+        const active = index === activeIndex;
+        chip.classList.toggle("active", active);
+        if (active) {
+            chip.setAttribute("aria-current", "true");
+            if (reveal) chip.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+        } else {
+            chip.removeAttribute("aria-current");
+        }
+    });
+    document.title = `${activeChannel().display} · ${BASE_TITLE}`;
     updateRailFades();
+}
+
+function announce(message) {
+    if (announcer) announcer.textContent = message;
+}
+
+/* Move focus between channel chips (TV remotes and D-pads send arrow
+   keys). Returns true when the key was handled. */
+function moveChipFocus(chip, key) {
+    const chips = [...quickRail.querySelectorAll(".chip")];
+    const index = chips.indexOf(chip);
+    const steps = { ArrowDown: index + 1, ArrowRight: index + 1, ArrowUp: index - 1, ArrowLeft: index - 1, Home: 0, End: chips.length - 1 };
+    if (!(key in steps)) return false;
+    const next = Math.min(chips.length - 1, Math.max(0, steps[key]));
+    chips[next].focus();
+    chips[next].scrollIntoView({ block: "nearest", inline: "nearest" });
+    return true;
+}
+
+/* Floating dock over a full-width video (16:9-ish screens, TVs): fade
+   it out while playing and nothing is happening, bring it back on any
+   pointer/key input or when it holds focus. */
+function wake() {
+    document.body.classList.remove("is-idle");
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => {
+        const dock = quickRail.parentElement;
+        const focused = document.activeElement;
+        // Keep the dock up while a keyboard/remote user is inside it.
+        if (isPlaying && !(dock.contains(focused) && focused.matches(":focus-visible"))) {
+            document.body.classList.add("is-idle");
+        }
+    }, IDLE_MS);
 }
 
 /* Desktop floating rail: fade an edge while more chips are hidden in
@@ -361,6 +437,7 @@ function updateStageLayout() {
 }
 
 function updatePlayState() {
+    if (!isPlaying) document.body.classList.remove("is-idle");
     document.querySelectorAll(".play-toggle").forEach(btn => {
         btn.classList.toggle("is-playing", isPlaying);
         btn.setAttribute("aria-label", isPlaying ? "Pause stream" : "Play stream");
@@ -400,6 +477,10 @@ volumeDown.addEventListener("click", () => setVolumeLevel(volume - 5));
 volumeUp.addEventListener("click", () => setVolumeLevel(volume + 5));
 volumeSlider.addEventListener("input", () => setVolumeLevel(Number(volumeSlider.value)));
 
+["pointermove", "pointerdown", "focusin", "wheel"].forEach(type => {
+    document.addEventListener(type, wake, { passive: true });
+});
+
 document.addEventListener("scroll", updateRailFades, { capture: true, passive: true });
 window.addEventListener("resize", updateRailFades);
 window.addEventListener("resize", updateStageLayout);
@@ -412,8 +493,22 @@ document.querySelectorAll(".play-toggle").forEach(btn => {
 });
 
 document.addEventListener("keydown", event => {
-    const tag = event.target.tagName;
-    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "BUTTON" || tag === "A" || event.target.isContentEditable) return;
+    wake();
+    // Leave browser/OS shortcuts (Alt+← back, Ctrl+K search, …) alone.
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+
+    const target = event.target;
+    const tag = target.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable) return;
+
+    // Arrow keys walk the channel list while a chip has focus.
+    const chip = target.closest?.(".chip");
+    if (chip && moveChipFocus(chip, event.key)) {
+        event.preventDefault();
+        return;
+    }
+    // Space/Enter activate a focused button natively — don't double up.
+    if ((tag === "BUTTON" || tag === "A") && (event.key === " " || event.key === "Enter")) return;
 
     switch (event.key) {
         case " ":
@@ -448,6 +543,7 @@ document.addEventListener("keydown", event => {
 /* ── Init ── */
 
 renderRail();
+wake();
 updateClock();
 setInterval(updateClock, 30000);
 updatePlayState();
