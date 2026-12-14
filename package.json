@@ -1,0 +1,13 @@
+{
+  "name": "malayalam-news-live",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "python3 start_dashboard.py",
+    "test": "playwright test",
+    "screenshots": "playwright test tests/screenshots.spec.js"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0"
+  }
+}

@@ -644,6 +644,7 @@ body.api-ready .volume {
 
     .rail-track::before {
         content: "Channels";
+        flex: 0 0 auto;
         padding: 12px 10px 8px;
         color: var(--muted);
         font-family: "Sora", sans-serif;
@@ -897,6 +898,7 @@ body.api-ready .volume {
 
     body.stage-side .rail-track::before {
         content: "Channels";
+        flex: 0 0 auto;
         padding: 4px 8px 8px;
         color: var(--muted);
         font-family: "Sora", sans-serif;
@@ -910,6 +912,7 @@ body.api-ready .volume {
     }
 
     body.stage-side .chip {
+        flex: 0 0 auto; /* scroll the list — never squash names out of the rows */
         width: 100%;
         flex-direction: column;
         justify-content: center;
@@ -971,4 +974,149 @@ body.api-ready .volume {
         width: 28px;
         height: 28px;
     }
+}
+
+/* ── Accessibility ── */
+
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* Stage layouts drop the header visually but keep the page heading for
+   screen readers and document outline. */
+@media (max-width: 619.98px) and (min-height: 500px), (min-width: 620px) {
+    .topbar {
+        display: block;
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        margin: -1px;
+        padding: 0;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+    }
+}
+
+/* Visible focus for keyboard and TV-remote users (the buttons drop the
+   default outline for their own styling). */
+.chip:focus-visible,
+.play-toggle:focus-visible,
+.poster:focus-visible,
+.volume-btn:focus-visible,
+.volume-step:focus-visible {
+    outline: 3px solid var(--amber);
+    outline-offset: 2px;
+}
+
+.rail .chip:focus-visible {
+    outline-offset: -3px; /* stay inside the scroll track's clip */
+}
+
+.poster:focus-visible {
+    outline-offset: -6px;
+}
+
+/* ── Idle: floating dock over a full-width video ──
+   On 16:9 screens (TVs, fullscreen windows) the floating dock covers the
+   bottom of the picture; fade it away while playing and idle. Any
+   pointer/key input brings it back. Docked stage layouts never hide. */
+@media (min-width: 620px) {
+    body:not(.stage-side) .bottom-dock {
+        transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+
+    body.is-idle:not(.stage-side) .bottom-dock {
+        opacity: 0;
+        transform: translateY(14px);
+    }
+
+    body.is-idle:not(.stage-side) .bottom-dock > *,
+    body.is-idle:not(.stage-side) {
+        cursor: none;
+    }
+
+    body.is-idle:not(.stage-side) .bottom-dock > * {
+        pointer-events: none;
+    }
+}
+
+/* ── Large screens / TVs: bigger targets for the 10-foot view ── */
+@media (min-width: 1600px) and (min-height: 880px) {
+    .bottom-dock > .play-toggle {
+        width: 72px;
+        height: 72px;
+    }
+
+    .fab-icon {
+        width: 32px;
+        height: 32px;
+    }
+
+    .rail .chip {
+        min-height: 44px;
+        padding: 0 16px 0 6px;
+        font-size: 0.95rem;
+    }
+
+    .rail .chip-logo,
+    .rail .chip-logo-fallback {
+        width: 30px;
+        height: 30px;
+    }
+
+    .volume-btn {
+        width: 38px;
+        height: 38px;
+    }
+
+    .volume-step {
+        width: 34px;
+        height: 34px;
+    }
+
+    .volume-slider {
+        width: 120px;
+    }
+
+    body.stage-side .chip {
+        font-size: 0.8rem;
+    }
+
+    body.stage-wide .chip {
+        min-height: 52px;
+        font-size: 0.9rem;
+    }
+
+    body.stage-side .chip-logo,
+    body.stage-side .chip-logo-fallback {
+        width: 38px;
+        height: 38px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}
+
+/* While idle, let pointer moves over the video reach the page (the
+   embed would swallow them) so the dock wakes up again. */
+body.is-idle .video-shell iframe {
+    pointer-events: none;
 }
