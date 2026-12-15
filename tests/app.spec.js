@@ -158,6 +158,20 @@ test("events from a replaced player can't hijack the new one", async ({ page }) 
     await expect(page.locator("#announcer")).toHaveText("Playing 24 News");
 });
 
+test("stale ready after a pre-ready pause can't resurrect playback", async ({ page }) => {
+    await page.evaluate(() => { window.__yt.holdReady = true; });
+    await page.locator("#poster").click();
+    await expect(page.locator("#playToggle")).toHaveClass(/is-playing/);
+    await page.locator("#playToggle").click(); // destroys the not-ready player
+    await expect(page.locator("#playToggle")).not.toHaveClass(/is-playing/);
+
+    // The destroyed player's queued onReady fires late, with no current player.
+    await page.evaluate(() => { window.__yt.players[0].fireReady(); });
+    await page.waitForTimeout(200);
+    await expect(page.locator("#playToggle")).not.toHaveClass(/is-playing/);
+    await expect(page.locator("#poster")).not.toHaveClass(/hidden/);
+});
+
 test("manual channel choice resets the error streak", async ({ page }) => {
     await page.evaluate(() => { window.__yt.holdReady = true; });
     await page.locator("#poster").click();

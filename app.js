@@ -193,7 +193,9 @@ function updatePosterThumb(videoId) {
    flip playback state or skip the channel now playing. Events without a
    target (synthetic ones in tests) are let through. */
 function isStalePlayerEvent(event) {
-    return Boolean(event?.target && player && event.target !== player);
+    // Also stale when player is null (pre-ready pause tore it down): any
+    // targeted event then belongs to a player that no longer exists.
+    return Boolean(event?.target && event.target !== player);
 }
 
 function createPlayer(channel, YT) {
