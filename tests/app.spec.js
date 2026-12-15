@@ -36,6 +36,20 @@ test("pause then play resumes the same player instead of rebuilding it", async (
     expect(await page.evaluate(() => window.__yt.calls.includes("destroy"))).toBe(false);
 });
 
+test("pausing before the player is ready doesn't call missing player methods", async ({ page }) => {
+    await page.evaluate(() => { window.__yt.holdReady = true; });
+    await page.locator("#poster").click();
+    await expect(page.locator("#playToggle")).toHaveClass(/is-playing/);
+    await page.locator("#playToggle").click(); // onReady hasn't fired yet
+    await expect(page.locator("#playToggle")).not.toHaveClass(/is-playing/);
+    await expect(page.locator("#poster")).not.toHaveClass(/hidden/);
+    expect(await page.evaluate(() => window.__yt.calls)).not.toContain("pauseVideo");
+    await page.evaluate(() => { window.__yt.holdReady = false; });
+    await page.locator("#playToggle").click();
+    await expect(page.locator("#playToggle")).toHaveClass(/is-playing/);
+    expect(await page.evaluate(() => window.__yt.created)).toBe(2);
+});
+
 test("focused chip keeps focus after it starts playing", async ({ page }) => {
     const chip = page.locator(".chip").nth(2);
     await chip.focus();
