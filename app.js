@@ -24,7 +24,6 @@ const VOLUME_KEY = "mnl:volume";
 const quickRail = document.getElementById("quickRail");
 const videoShell = document.getElementById("videoShell");
 const poster = document.getElementById("poster");
-const clock = document.getElementById("clock");
 const volumeControl = document.getElementById("volumeControl");
 const volumeBtn = document.getElementById("volumeBtn");
 const volumeDown = document.getElementById("volumeDown");
@@ -479,14 +478,6 @@ function triggerRipple(btn) {
     ripple.classList.add("animate");
 }
 
-function updateClock() {
-    clock.textContent = new Intl.DateTimeFormat("en-IN", {
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: false
-    }).format(new Date());
-}
-
 /* ── Events ── */
 
 quickRail.addEventListener("click", event => {
@@ -575,8 +566,6 @@ document.addEventListener("keydown", event => {
 
 renderRail();
 wake();
-updateClock();
-setInterval(updateClock, 30000);
 updatePlayState();
 loadVolumeState();
 updateVolumeUI();
