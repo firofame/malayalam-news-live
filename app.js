@@ -115,6 +115,9 @@ function loadVolumeState() {
         if (saved && Number.isFinite(saved.volume)) {
             volume = Math.min(100, Math.max(0, Math.round(saved.volume)));
         }
+        if (saved && Number.isFinite(saved.volumeBeforeSilence)) {
+            volumeBeforeSilence = Math.min(100, Math.max(0, Math.round(saved.volumeBeforeSilence)));
+        }
         muted = saved?.muted === true;
     } catch {
         /* unreadable/no storage — keep defaults */
@@ -123,7 +126,7 @@ function loadVolumeState() {
 
 function persistVolume() {
     try {
-        localStorage.setItem(VOLUME_KEY, JSON.stringify({ volume, muted }));
+        localStorage.setItem(VOLUME_KEY, JSON.stringify({ volume, muted, volumeBeforeSilence }));
     } catch {
         /* storage unavailable — ignore */
     }
@@ -185,7 +188,15 @@ function updatePosterThumb(videoId) {
 
 /* ── Player (YouTube IFrame API) ── */
 
-function createPlayer(channel) {
+/* A destroyed player's callbacks can still fire late (ready/state/error
+   queued before a channel switch). Ignore them so a stale player can't
+   flip playback state or skip the channel now playing. Events without a
+   target (synthetic ones in tests) are let through. */
+function isStalePlayerEvent(event) {
+    return Boolean(event?.target && player && event.target !== player);
+}
+
+function createPlayer(channel, YT) {
     const iframe = document.createElement("iframe");
     iframe.id = "yt-player";
     iframe.title = `${channel.display} live stream`;
@@ -200,6 +211,7 @@ function createPlayer(channel) {
     player = new YT.Player("yt-player", {
         events: {
             onReady: event => {
+                if (isStalePlayerEvent(event)) return;
                 playerReady = true;
                 applyVolume(); // fresh embed starts unmuted at 100 — restore preference
                 event.target.playVideo();
@@ -211,6 +223,7 @@ function createPlayer(channel) {
 }
 
 function onPlayerStateChange(event) {
+    if (isStalePlayerEvent(event)) return;
     switch (event.data) {
         case window.YT.PlayerState.PLAYING: {
             isPlaying = true;
@@ -232,7 +245,8 @@ function onPlayerStateChange(event) {
     updatePlayState();
 }
 
-function onPlayerError() {
+function onPlayerError(event) {
+    if (isStalePlayerEvent(event)) return;
     // Stream unavailable (embedding disabled, offline, etc.) — move on.
     consecutiveErrors += 1;
     if (consecutiveErrors >= channels.length) {
@@ -243,13 +257,13 @@ function onPlayerError() {
         updatePlayState();
         return;
     }
-    goNext();
+    goNext(true);
 }
 
 /* ── Fallback playback (no IFrame API — plain iframe swap) ── */
 
 function fallbackPlay(channel) {
-    videoShell.querySelector("iframe")?.remove();
+    videoShell.querySelectorAll("iframe").forEach(iframe => iframe.remove());
     const iframe = document.createElement("iframe");
     iframe.title = `${channel.display} live stream`;
     iframe.src = youtubeEmbedUrl(channel);
@@ -261,15 +275,19 @@ function fallbackPlay(channel) {
 }
 
 function fallbackPause() {
-    videoShell.querySelector("iframe")?.remove();
+    videoShell.querySelectorAll("iframe").forEach(iframe => iframe.remove());
     poster.classList.remove("hidden");
     isPlaying = false;
 }
 
 /* ── Playback control ── */
 
-async function playChannel(index, shouldScroll = true) {
+async function playChannel(index, shouldScroll = true, keepErrorStreak = false) {
     if (index < 0 || index >= channels.length) return;
+
+    // A fresh choice (click, arrow key, stream ended) starts a new error
+    // streak; only error-driven hops keep counting towards giving up.
+    if (!keepErrorStreak) consecutiveErrors = 0;
 
     activeIndex = index;
     const channel = activeChannel();
@@ -280,15 +298,15 @@ async function playChannel(index, shouldScroll = true) {
     poster.classList.add("hidden");
 
     const YT = await ytApiPromise;
-    if (YT) {
+    if (YT && YT.Player) {
         // Channel-live embeds can't use loadVideoById — recreate instead.
         if (player) {
-            player.destroy();
+            player.destroy?.();
             player = null;
             playerReady = false;
         }
-        videoShell.querySelector("iframe")?.remove();
-        createPlayer(channel);
+        videoShell.querySelectorAll("iframe").forEach(iframe => iframe.remove());
+        createPlayer(channel, YT);
         isPlaying = true; // confirmed by onStateChange
     } else {
         fallbackPlay(channel);
@@ -322,8 +340,9 @@ function togglePlayback() {
         } else if (player) {
             // Not ready yet: player methods don't exist, and the autoplaying
             // embed would start anyway — tear it down; play rebuilds it.
-            player.destroy();
+            player.destroy?.();
             player = null;
+            playerReady = false;
             fallbackPause();
         } else {
             fallbackPause();
@@ -335,8 +354,8 @@ function togglePlayback() {
     updatePlayState();
 }
 
-function goNext() {
-    playChannel((activeIndex + 1) % channels.length, false);
+function goNext(keepErrorStreak = false) {
+    playChannel((activeIndex + 1) % channels.length, false, keepErrorStreak);
 }
 
 function goPrev() {
@@ -515,6 +534,10 @@ document.addEventListener("keydown", event => {
     }
     // Space/Enter activate a focused button natively — don't double up.
     if ((tag === "BUTTON" || tag === "A") && (event.key === " " || event.key === "Enter")) return;
+
+    // Holding a toggle key shouldn't flip playback/mute over and over;
+    // the channel/volume arrows below are the ones meant to repeat.
+    if (event.repeat && [" ", "k", "K", "m", "M"].includes(event.key)) return;
 
     switch (event.key) {
         case " ":
