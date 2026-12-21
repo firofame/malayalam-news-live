@@ -1,13 +1,9 @@
 # Handover
 
-Static dashboard of Malayalam YouTube live news channels.
-
-## Decisions (why)
-
-- Channels keyed by channel ID with `live_stream?channel=`, so video IDs never go stale.
-- Controls reduced to play/pause + volume; YouTube link dropped; broken streams auto-skipped.
-- Local dashboard server binds to loopback only.
+What the code can't tell you: options we rejected, and why. The code already shows what we chose.
 
 ## Rejected options
 
-- None recorded yet. Add them here as they come up.
+- Storing stream video IDs: they go stale, so channels are stored by channel ID with `live_stream?channel=`.
+- Extra transport controls and a YouTube link: cut down to play/pause and volume.
+- A visible header and clock: replaced with a heading only screen readers see.
